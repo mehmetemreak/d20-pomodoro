@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>d20 pomodoro</title>
+<meta name="claude:search" content="A randomized pomodoro focus timer: write one task, roll a die (d4 to d20, or 2d12) to set focus and break minutes, with three rerolls per session. Dark single-screen app with a polygon die, a ring that empties as time runs out, and a session log of what got done. Also called a dice timer or random focus timer.">
 <meta name="description" content="Randomized focus for people who hate timers. Write one task, roll a die, focus that many minutes. Built with ADHD brains in mind.">
 <meta name="keywords" content="pomodoro, focus timer, adhd, dice, random timer">
 <meta property="og:type" content="website">
@@ -62,6 +63,7 @@ svg text{fill:var(--fg);font-weight:700;text-anchor:middle;font-family:inherit}
 button{background:var(--ac);color:#1a1405;border:0;border-radius:10px;padding:12px 20px;min-height:44px;font-size:16px;font-weight:600;cursor:pointer;margin:4px;touch-action:manipulation}
 button.sec{background:var(--card);color:var(--fg);border:1px solid var(--line)}
 button:disabled{opacity:.35;cursor:default}
+button.warn{border-color:var(--danger);color:var(--danger)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 #out,#task{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;margin:6px 0 4px}
 #out::placeholder,#task::placeholder{color:#8a8d9b}
@@ -160,7 +162,8 @@ const Storage = {
 let cfgOpen = false, drawn = '';
 const FINE = window.matchMedia && matchMedia('(pointer: fine)').matches; // masaüstü: klavye odaklı davran
 const RING_C = 2 * Math.PI * 57;
-const hasN = 'Notification' in window;
+const IFRAME = (() => { try { return window.self !== window.top; } catch { return true; } })(); // claude.ai artifact gibi gömülü çerçeve
+const hasN = 'Notification' in window && !IFRAME;
 let introOff = false;
 try { introOff = localStorage.getItem('d20i') === '1'; } catch {}
 let S, H, C, storeOK = true, rolling = false, shown = null, AC = null, armed = null;
@@ -279,6 +282,12 @@ function throwDie(gen, done) {
 const genW = sp => () => sp.wb + rollDie(sp.wd);
 const genB = sp => () => sp.bb + rollDie(sp.bd);
 
+// tarayıcı onay penceresi yerine sayfa içi iki tık onayı (gömülü çerçevede engelli)
+function armConfirm(b, ask, act) {
+  if (b.dataset.armed) { act(); return; }
+  const orig = b.textContent; b.dataset.armed = '1'; b.textContent = ask; b.classList.add('warn');
+  setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = orig; b.classList.remove('warn'); } }, 3000);
+}
 const btn = (label, onClick, sec = false, dis = false) => {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = label; if (sec) b.className = 'sec'; b.disabled = !!dis; b.onclick = onClick;
@@ -389,9 +398,7 @@ function render() {
   }
   if (p === 'work') {
     m.textContent = S.plus ? `focusing (+${S.plus} min).` : 'focusing.';
-    B.append(btn('abort (discard session)', () => {
-      if (confirm('Discard this session without logging?')) { S = { ...fresh(), task: S.task }; save(); render(); }
-    }, true));
+    B.append(btn('abort (discard session)', e => armConfirm(e.currentTarget, 'click again to discard', () => { S = { ...fresh(), task: S.task }; save(); render(); }), true));
   }
   if (p === 'logging') {
     m.textContent = `${S.w + S.plus} min done. what did you get done?`;
@@ -456,6 +463,13 @@ function exportMarkdown() {
     const h = H[i], d = new Date(h.t);
     lines.push(`- **${h.task || 'Untitled'}** (${day(d)} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${workText(h)} / ${breakText(h)} · rerolls ${h.used}/3${h.dice ? ' · ' + h.dice : ''}): ${h.out || '_unlogged_'}`);
   }
+  const text = lines.join('\n') + '\n';
+  if (IFRAME) { // gömülü çerçevede indirme engelli: panoya kopyala
+    const b = $('exportBtn');
+    navigator.clipboard.writeText(text).then(() => { b.textContent = 'copied ✓'; }, () => { b.textContent = 'copy failed'; });
+    setTimeout(() => { b.textContent = 'copy .md'; }, 2000);
+    return;
+  }
   const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/markdown;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url; a.download = `d20-pomodoro-${day(new Date())}.md`;
@@ -463,8 +477,8 @@ function exportMarkdown() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function clearHistory() {
-  if (H.length && confirm('Clear all saved session logs? Export first if you want to keep them.')) { H = []; save(); renderHist(); }
+function clearHistory(e) {
+  if (H.length) armConfirm(e.currentTarget, 'click again to clear all', () => { H = []; save(); renderHist(); });
 }
 
 function setTitle() {
@@ -524,6 +538,7 @@ $('task').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompo
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 addEventListener('storage', e => { if (e.key === null || ['d20s', 'd20h', 'd20c'].includes(e.key)) { load(); render(); } });
 
+if (IFRAME) $('exportBtn').textContent = 'copy .md';
 load(); save(); render(); setInterval(tick, 250);
 </script>
 </body>
