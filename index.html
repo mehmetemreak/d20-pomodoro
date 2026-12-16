@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>d20 pomodoro</title>
+<style>
+:root{--bg:#14151a;--fg:#e8e6e1;--dim:#9a9dab;--ac:#e0a84a;--card:#1d1f27;--line:#3a3e4d;--danger:#ef8f6f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
+main{width:100%;max-width:440px;text-align:center}
+h1{font-size:14px;letter-spacing:.2em;text-transform:lowercase;color:var(--dim);margin:0 0 12px;font-weight:500}
+#cfgToggle{background:transparent;color:var(--dim);border:1px dashed var(--line);font-weight:500;font-size:13px;padding:8px 14px;margin:0 0 10px}
+#cfgToggle:hover{color:var(--fg)}
+#cfg{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin:-4px 0 12px}
+.seg{display:flex;gap:6px;margin-bottom:8px}
+.seg button{flex:1;margin:0;background:transparent;color:var(--dim);border:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ac);color:#1a1405;border-color:var(--ac)}
+.line{display:flex;align-items:center;justify-content:center;gap:8px;margin:6px 0;flex-wrap:wrap}
+.line .lbl{width:48px;text-align:right;color:var(--dim);font-size:14px}
+select,input[type=number]{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px;font:inherit}
+input[type=number]{width:72px;text-align:center}
+.hint{color:var(--dim);font-size:13px;margin-top:4px}
+svg{width:150px;height:150px}
+#die3d{--dc:var(--ac)}
+svg polygon{fill:var(--card);stroke:var(--dc);stroke-width:2.5;stroke-linejoin:round;transition:stroke .3s}
+svg .in{fill:none;stroke:var(--dc);stroke-width:1.2;opacity:.45}
+svg .bk{opacity:.55}
+svg text{fill:var(--fg);font-weight:700;text-anchor:middle;font-family:inherit}
+.spin svg{animation:tumble 1s cubic-bezier(.2,.7,.3,1)}
+@keyframes tumble{0%{transform:rotate(0) scale(1)}30%{transform:rotate(240deg) scale(1.18)}65%{transform:rotate(520deg) scale(.95)}100%{transform:rotate(720deg) scale(1)}}
+@media (prefers-reduced-motion:reduce){.spin svg{animation:none}}
+#timer{font-size:56px;font-variant-numeric:tabular-nums;font-weight:300;margin:4px 0}
+#msg{color:var(--dim);min-height:22px;margin-bottom:10px}
+#warn{color:var(--danger);font-size:13px;margin-top:8px}
+button{background:var(--ac);color:#1a1405;border:0;border-radius:10px;padding:12px 20px;min-height:44px;font-size:16px;font-weight:600;cursor:pointer;margin:4px;touch-action:manipulation}
+button.sec{background:var(--card);color:var(--fg);border:1px solid var(--line)}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+#out,#task{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;margin:6px 0 4px}
+#out::placeholder,#task::placeholder{color:#8a8d9b}
+.hide{display:none!important}
+#cur{font-size:15px;margin:-4px 0 8px;overflow-wrap:anywhere}
+#hist{margin-top:32px;text-align:left;width:100%;max-width:440px}
+.hist-head{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px}
+#hist h2{font-size:12px;color:var(--dim);letter-spacing:.15em;font-weight:500;margin:0;text-transform:uppercase}
+.hist-actions{display:flex;gap:6px}
+.hist-actions button{padding:8px 12px;font-size:13px;margin:0}
+.row{background:var(--card);border-radius:10px;padding:9px 12px;margin-bottom:6px;font-size:14px;overflow-wrap:anywhere}
+.row .t{font-weight:600}
+.row .m{color:var(--dim);font-size:12.5px}
+.row.nl .o,.row.empty{color:var(--dim);font-style:italic}
+</style>
+</head>
+<body>
+<main>
+  <h1>d20 pomodoro</h1>
+
+  <button type="button" id="cfgToggle" aria-expanded="false" aria-controls="cfg"></button>
+  <div id="cfg" class="hide">
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" id="mRand" aria-pressed="false">pure random</button>
+      <button type="button" id="mPomo" aria-pressed="false">pomodoro</button>
+    </div>
+    <div id="cfgRand" class="line">
+      <span class="lbl">dice</span><select id="die" aria-label="Die for work and break"></select>
+    </div>
+    <div id="cfgPomo">
+      <div class="line"><span class="lbl">work</span><input id="wBase" type="number" min="0" max="60" inputmode="numeric" aria-label="Work base minutes"> + <select id="wDie" aria-label="Work die"></select></div>
+      <div class="line"><span class="lbl">break</span><input id="bBase" type="number" min="0" max="60" inputmode="numeric" aria-label="Break base minutes"> + <select id="bDie" aria-label="Break die"></select></div>
+    </div>
+    <div id="range" class="hint"></div>
+  </div>
+
+  <div id="die3d" aria-hidden="true">
+    <svg viewBox="0 0 100 100">
+      <g id="dBack" class="bk"></g><g id="dFront"></g>
+      <text id="num" x="50" y="58">20</text>
+    </svg>
+  </div>
+  <div id="cur" class="hide"></div>
+  <div id="timer" class="hide">00:00</div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="log" class="hide">
+    <input id="out" type="text" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="What did you get done this session" placeholder="what did you get done? (blank = unlogged)">
+  </div>
+  <div id="plan">
+    <input id="task" type="text" maxlength="120" autocomplete="off" enterkeyhint="go" aria-label="What are you working on" placeholder="what's the one concrete thing?">
+  </div>
+  <div id="btns"></div>
+  <div id="warn" role="alert"></div>
+</main>
+
+<section id="hist" aria-label="Session log">
+  <div class="hist-head">
+    <h2>Session Log</h2>
+    <div class="hist-actions">
+      <button type="button" id="exportBtn" class="sec">export .md</button>
+      <button type="button" id="clearBtn" class="sec">clear</button>
+    </div>
+  </div>
+  <div id="rows"></div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const PHASES = ['idle', 'rollW', 'work', 'logging', 'rollB', 'break'];
+const DICE = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', '2d6', '2d10', '2d12'];
+const isTimed = p => p === 'work' || p === 'break';
+const fresh = () => ({ phase: 'idle', task: '', left: 3, used: 0, w: 0, b: 0, plus: 0, end: 0, out: '', alarm: false, spec: null });
+const defCfg = () => ({ mode: 'pomo', die: 'd20', wBase: 10, wDie: 'd20', bBase: 2, bDie: 'd6' });
+
+const Storage = {
+  read(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+  },
+  write(pairs) {
+    try { for (const [k, v] of pairs) localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; }
+  }
+};
+
+let cfgOpen = false, drawn = '';
+let S, H, C, storeOK = true, rolling = false, shown = null, AC = null, armed = null;
+
+const clampBase = v => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(60, Math.max(0, v)) : null; };
+
+function load() {
+  const s = Storage.read('d20s', null), h = Storage.read('d20h', []), c = Storage.read('d20c', null);
+  const ok = s && typeof s === 'object' && PHASES.includes(s.phase) && (!isTimed(s.phase) || Number.isFinite(s.end));
+  S = ok ? { ...fresh(), ...s } : fresh();
+  if (typeof S.task !== 'string') S.task = '';
+  if (!Number.isFinite(S.plus)) S.plus = 0;
+  if (S.spec && !(DICE.includes(S.spec.wd) && DICE.includes(S.spec.bd))) S.spec = null;
+  H = Array.isArray(h) ? h.filter(x => x && typeof x === 'object' && Number.isFinite(x.t)) : [];
+  const d = defCfg();
+  if (!c && s && s.sides === 12) d.die = 'd12'; // önceki d12 seçimini taşı
+  C = { ...d, ...(c && typeof c === 'object' ? c : {}) };
+  if (C.mode !== 'random' && C.mode !== 'pomo') C.mode = d.mode;
+  for (const k of ['die', 'wDie', 'bDie']) if (!DICE.includes(C[k])) C[k] = d[k];
+  for (const k of ['wBase', 'bBase']) { const v = clampBase(C[k]); C[k] = v === null ? d[k] : v; }
+}
+
+function save() { storeOK = Storage.write([['d20s', S], ['d20h', H], ['d20c', C]]); }
+
+/* --- zar --- */
+function rnd(sides) {
+  if (!(window.crypto && crypto.getRandomValues)) return Math.floor(Math.random() * sides) + 1;
+  const limit = Math.floor(4294967296 / sides) * sides, a = new Uint32Array(1);
+  do crypto.getRandomValues(a); while (a[0] >= limit);
+  return (a[0] % sides) + 1;
+}
+const parseDie = d => { const m = /^(\d*)d(\d+)$/.exec(d); return { n: +(m[1] || 1), s: +m[2] }; };
+const rollDie = d => { const { n, s } = parseDie(d); let t = 0; for (let i = 0; i < n; i++) t += rnd(s); return t; };
+const lo = (base, d) => base + parseDie(d).n;
+const hi = (base, d) => { const { n, s } = parseDie(d); return base + n * s; };
+const avg = (base, d) => { const { n, s } = parseDie(d); return base + n * (s + 1) / 2; };
+const cfgSpec = () => C.mode === 'random'
+  ? { wb: 0, wd: C.die, bb: 0, bd: C.die }
+  : { wb: C.wBase, wd: C.wDie, bb: C.bBase, bd: C.bDie };
+const fmt = (b, d) => (b ? b + '+' : '') + d;
+const specStr = sp => sp ? `${fmt(sp.wb, sp.wd)} / ${fmt(sp.bb, sp.bd)}` : '';
+const spec = () => S.spec || cfgSpec();
+const pad = n => String(n).padStart(2, '0');
+
+/* --- zar görselleri: her zar tipinin kendi silueti ve rengi; 2dX = iki üst üste zar --- */
+const SHAPE = {
+  4:  { p: '50,8 94,88 6,88', i: '', y: 74, fs: 24 },
+  6:  { p: '12,12 88,12 88,88 12,88', i: '<polygon class="in" points="22,22 78,22 78,78 22,78"/>', y: 60, fs: 30 },
+  8:  { p: '50,4 94,50 50,96 6,50', i: '<polyline class="in" points="6,50 94,50"/>', y: 44, fs: 24 },
+  10: { p: '50,4 92,44 50,96 8,44', i: '<polyline class="in" points="8,44 50,62 92,44"/><polyline class="in" points="50,62 50,96"/>', y: 46, fs: 24 },
+  12: { p: '50,5 93,36 76,88 24,88 7,36', i: '<polygon class="in" points="50,24 74,41 65,70 35,70 26,41"/>', y: 58, fs: 24 },
+  20: { p: '50,4 92,27 92,73 50,96 8,73 8,27', i: '<polygon class="in" points="50,20 80,70 20,70"/>', y: 58, fs: 27 }
+};
+const DCOLOR = { 4: '#7cc79a', 6: '#7aa7e8', 8: '#c792ea', 10: '#e98a7a', 12: '#5cc8d6', 20: '#e0a84a' };
+function drawDie(d) {
+  if (d === drawn) return;
+  drawn = d;
+  const { n, s } = parseDie(d), sh = SHAPE[s], mk = `<polygon points="${sh.p}"/>${sh.i}`, two = n > 1;
+  const F = $('dFront'), Bk = $('dBack'), T = $('num');
+  $('die3d').style.setProperty('--dc', DCOLOR[s]);
+  F.innerHTML = mk;
+  Bk.innerHTML = two ? mk : '';
+  F.setAttribute('transform', two ? 'translate(2 20) scale(.78)' : '');
+  Bk.setAttribute('transform', two ? 'translate(38 6) scale(.56)' : '');
+  T.setAttribute('x', two ? 2 + 0.78 * 50 : 50);
+  T.setAttribute('y', two ? 20 + 0.78 * sh.y : sh.y);
+  T.style.fontSize = (two ? sh.fs * 0.85 : sh.fs) + 'px';
+}
+function dieFor() {
+  const p = S.phase;
+  if (p === 'idle') return cfgSpec().wd;
+  return (p === 'rollB' || p === 'break') ? spec().bd : spec().wd;
+}
+
+/* --- ses: tek AudioContext, ilk etkileşimde açılır; bip ses saatine önceden planlanır --- */
+const ac = () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } return AC; };
+function tones(c, t0) {
+  return [0, 0.3, 0.6].map(d => {
+    const o = c.createOscillator(), g = c.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(c.destination);
+    g.gain.setValueAtTime(0.2, t0 + d); g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.25);
+    o.start(t0 + d); o.stop(t0 + d + 0.26);
+    return o;
+  });
+}
+function disarm() { if (armed) { armed.nodes.forEach(o => { try { o.stop(); } catch {} }); armed = null; } }
+function arm(force) {
+  if (!isTimed(S.phase)) { disarm(); return; }
+  if (!force && armed && armed.end === S.end) return;
+  disarm();
+  const c = AC; if (!c || c.state !== 'running') return;
+  const t0 = c.currentTime + Math.max(0, (S.end - Date.now()) / 1000);
+  try { armed = { end: S.end, t0, nodes: tones(c, t0) }; } catch {}
+}
+function ring() {
+  const c = AC;
+  if (armed && c && c.state === 'running' && c.currentTime >= armed.t0) { armed = null; return; }
+  disarm();
+  const x = ac(); if (!x) return;
+  const go = () => { try { tones(x, x.currentTime + 0.05); } catch {} }, t = performance.now();
+  if (x.state === 'running') go(); else x.resume().then(() => { if (performance.now() - t < 1500) go(); }, () => {});
+}
+function unlock() {
+  const c = ac(); if (c && c.state !== 'running') c.resume().then(() => arm(true), () => {});
+  if (S.alarm) { S.alarm = false; save(); setTitle(); }
+}
+
+function throwDie(gen, done) {
+  if (rolling) return;
+  const ph = S.phase; rolling = true; render();
+  const d = $('die3d'); d.classList.remove('spin'); void d.offsetWidth; d.classList.add('spin');
+  const iv = setInterval(() => { $('num').textContent = gen(); }, 70);
+  setTimeout(() => { clearInterval(iv); rolling = false; if (S.phase === ph) { done(gen()); save(); } render(); }, 1000);
+}
+const genW = sp => () => sp.wb + rollDie(sp.wd);
+const genB = sp => () => sp.bb + rollDie(sp.bd);
+
+const btn = (label, onClick, sec = false, dis = false) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label; if (sec) b.className = 'sec'; b.disabled = !!dis; b.onclick = onClick;
+  return b;
+};
+
+/* --- akış --- */
+function rollWork() {
+  const t = S.task.trim();
+  if (!t || rolling || S.phase !== 'idle') return;
+  const sp = cfgSpec();
+  cfgOpen = false;
+  throwDie(genW(sp), v => { S = fresh(); S.task = t; S.spec = sp; S.w = v; S.phase = 'rollW'; });
+}
+function finishLog() {
+  if (S.phase !== 'logging') return;
+  S.out = $('out').value.trim(); S.phase = 'rollB'; $('out').value = ''; save(); render();
+}
+function keepGoing() {
+  if (S.phase !== 'logging') return;
+  S.plus += 5; S.phase = 'work'; S.end = Date.now() + 5 * 60000; S.alarm = false; save(); render();
+}
+function finishCycle(natural) {
+  const taken = natural ? null : Math.max(0, Math.round((S.b * 60000 - (S.end - Date.now())) / 60000));
+  H.push({ t: natural ? S.end : Date.now(), task: S.task, w: S.w, plus: S.plus, b: S.b, bTaken: taken, used: S.used, out: S.out, dice: specStr(spec()) });
+  S = fresh(); S.alarm = natural; save(); render();
+}
+
+/* --- ayarlar --- */
+function setCfg(patch) {
+  if (rolling || S.phase !== 'idle') return;
+  Object.assign(C, patch); save(); render();
+}
+function fillSelects() {
+  for (const id of ['die', 'wDie', 'bDie']) {
+    const sel = $(id);
+    DICE.forEach(d => { const o = document.createElement('option'); o.value = o.textContent = d; sel.append(o); });
+  }
+}
+function renderCfg() {
+  const idle = S.phase === 'idle', r = C.mode === 'random';
+  const tg = $('cfgToggle');
+  tg.classList.toggle('hide', !idle);
+  $('cfg').classList.toggle('hide', !idle || !cfgOpen);
+  tg.setAttribute('aria-expanded', cfgOpen);
+  $('mRand').setAttribute('aria-pressed', r); $('mPomo').setAttribute('aria-pressed', !r);
+  $('cfgRand').classList.toggle('hide', !r); $('cfgPomo').classList.toggle('hide', r);
+  for (const id of ['die', 'wDie', 'bDie']) $(id).value = C[id];
+  for (const id of ['wBase', 'bBase']) if (document.activeElement !== $(id)) $(id).value = C[id];
+  for (const el of $('cfg').querySelectorAll('button,select,input')) el.disabled = rolling;
+  const sp = cfgSpec(), ratio = avg(sp.wb, sp.wd) / avg(sp.bb, sp.bd);
+  $('range').textContent = r ? 'same die for work and break · avg ratio 1:1' : `avg work:break ≈ ${ratio.toFixed(1)}:1`;
+  tg.textContent = `⚙ ${r ? 'pure random' : 'pomodoro'} · work ${lo(sp.wb, sp.wd)}–${hi(sp.wb, sp.wd)} · break ${lo(sp.bb, sp.bd)}–${hi(sp.bb, sp.bd)} min ${cfgOpen ? '▴' : '▾'}`;
+}
+
+/* --- çizim --- */
+function render() {
+  const p = S.phase, B = $('btns'), m = $('msg'), sp = spec();
+  B.textContent = '';
+  renderCfg();
+  drawDie(dieFor());
+  $('log').classList.toggle('hide', p !== 'logging');
+  $('plan').classList.toggle('hide', p !== 'idle');
+  $('cur').classList.toggle('hide', p === 'idle');
+  $('cur').textContent = p === 'idle' ? '' : 'task: ' + S.task;
+  $('timer').classList.toggle('hide', !isTimed(p));
+
+  if (!rolling) {
+    const n = (p === 'rollW' || p === 'work' || p === 'logging') ? S.w + S.plus : (p === 'rollB' || p === 'break') ? S.b : 0;
+    $('num').textContent = n || 'd' + parseDie(dieFor()).s;
+  }
+
+  const rerollBtn = (key, gen) => btn(`reroll (${S.left} left)`,
+    () => throwDie(gen, v => { if (S.left < 1) return; S[key] = v; S.left--; S.used++; }), true, S.left < 1 || rolling);
+
+  if (p === 'idle') {
+    m.textContent = (S.alarm ? 'break over. ' : '') + 'new session: write your task first. 3 rerolls per session.';
+    if (document.activeElement !== $('task')) $('task').value = S.task;
+    B.append(btn(`roll ${fmt(cfgSpec().wb, cfgSpec().wd)} to work`, rollWork, false, rolling || !S.task.trim()));
+  }
+  if (p === 'rollW') {
+    m.textContent = `${S.w} min work sprint.`;
+    B.append(btn('start sprint', () => { S.phase = 'work'; S.end = Date.now() + S.w * 60000; save(); render(); }, false, rolling), rerollBtn('w', genW(sp)));
+  }
+  if (p === 'work') {
+    m.textContent = S.plus ? `locked in (+${S.plus} min).` : 'locked in.';
+    B.append(btn('abort (discard session)', () => {
+      if (confirm('Discard this session without logging?')) { S = { ...fresh(), task: S.task }; save(); render(); }
+    }, true));
+  }
+  if (p === 'logging') {
+    m.textContent = `${S.w + S.plus} min done. one line: what did you get done?`;
+    if (document.activeElement !== $('out')) $('out').value = S.out || '';
+    if (shown !== 'logging') $('out').focus({ preventScroll: true });
+    B.append(btn('next: roll break', finishLog), btn('+5 min hyperfocus', keepGoing, true));
+  }
+  if (p === 'rollB') {
+    m.textContent = S.b ? `${S.b} min break.` : `roll ${fmt(sp.bb, sp.bd)} for your break.`;
+    if (!S.b) B.append(btn(`roll ${fmt(sp.bb, sp.bd)} break`, () => throwDie(genB(sp), v => { S.b = v; }), false, rolling));
+    else B.append(btn('start break', () => { S.phase = 'break'; S.end = Date.now() + S.b * 60000; save(); render(); }, false, rolling), rerollBtn('b', genB(sp)));
+  }
+  if (p === 'break') {
+    m.textContent = 'break time. step away from the feed, grab water.';
+    B.append(btn('skip break', () => { disarm(); finishCycle(false); }, true));
+  }
+
+  $('warn').textContent = storeOK ? '' : 'warning: browser blocked local storage; closing this tab will clear state and logs.';
+  shown = p; renderHist(); arm(); tick();
+}
+
+const breakText = h => h.bTaken != null ? `${h.bTaken}/${h.b}m break (skipped)` : `${h.b}m break`;
+const workText = h => `${h.w}${h.plus ? '+' + h.plus : ''}m work`;
+
+function renderHist() {
+  const R = $('rows'); R.textContent = '';
+  $('exportBtn').disabled = $('clearBtn').disabled = !H.length;
+  if (!H.length) { const e = document.createElement('div'); e.className = 'row empty'; e.textContent = 'no sessions yet.'; R.append(e); return; }
+  for (let i = H.length - 1; i >= 0; i--) {
+    const h = H[i], d = new Date(h.t), r = document.createElement('div'), mm = document.createElement('div'), o = document.createElement('div');
+    r.className = 'row' + (h.out ? '' : ' nl'); mm.className = 'm'; o.className = 'o';
+    if (h.task) { const tk = document.createElement('div'); tk.className = 't'; tk.textContent = h.task; r.append(tk); }
+    mm.textContent = `${d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' })} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${workText(h)} · ${breakText(h)} · rerolls ${h.used}/3` + (h.dice ? ` · ${h.dice}` : '');
+    o.textContent = (h.task ? '→ ' : '') + (h.out || 'unlogged');
+    r.append(mm, o); R.append(r);
+  }
+}
+
+function exportMarkdown() {
+  if (!H.length) return;
+  const day = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; // yerel tarih, UTC değil
+  const lines = ['# d20 pomodoro log', ''];
+  for (let i = H.length - 1; i >= 0; i--) {
+    const h = H[i], d = new Date(h.t);
+    lines.push(`- **${h.task || 'Untitled'}** (${day(d)} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${workText(h)} / ${breakText(h)} · rerolls ${h.used}/3${h.dice ? ' · ' + h.dice : ''}): ${h.out || '_unlogged_'}`);
+  }
+  const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/markdown;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = `d20-pomodoro-${day(new Date())}.md`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function clearHistory() {
+  if (H.length && confirm('Clear all saved session logs? Export first if you want to keep them.')) { H = []; save(); renderHist(); }
+}
+
+function setTitle() {
+  document.title = S.alarm ? '⏰ done' : isTimed(S.phase) ? $('timer').textContent + ' · d20' : 'd20 pomodoro';
+}
+
+function tick() {
+  const p = S.phase;
+  if (isTimed(p)) {
+    const rem = S.end - Date.now();
+    if (rem <= 0) {
+      if (storeOK) { const end = S.end; load(); if (S.phase !== p || S.end !== end) { render(); return; } } // başka sekme işlediyse çift log yok
+      ring();
+      if (p === 'work') { S.phase = 'logging'; S.alarm = true; save(); render(); }
+      else finishCycle(true);
+      return;
+    }
+    const s = Math.ceil(rem / 1000);
+    $('timer').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+  }
+  setTitle();
+}
+
+fillSelects();
+$('cfgToggle').addEventListener('click', () => { cfgOpen = !cfgOpen; render(); });
+$('mRand').addEventListener('click', () => setCfg({ mode: 'random' }));
+$('mPomo').addEventListener('click', () => setCfg({ mode: 'pomo' }));
+for (const id of ['die', 'wDie', 'bDie']) $(id).addEventListener('change', e => setCfg({ [id]: e.target.value }));
+for (const id of ['wBase', 'bBase']) {
+  $(id).addEventListener('input', e => { const v = clampBase(e.target.value); if (v !== null && e.target.value !== '') setCfg({ [id]: v }); });
+  $(id).addEventListener('change', e => { e.target.value = C[id]; });
+}
+$('exportBtn').addEventListener('click', exportMarkdown);
+$('clearBtn').addEventListener('click', clearHistory);
+$('out').addEventListener('input', e => { if (S.phase === 'logging') { S.out = e.target.value; save(); } });
+$('out').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finishLog(); } });
+$('task').addEventListener('input', e => { if (S.phase === 'idle') { S.task = e.target.value; save(); render(); } });
+$('task').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); rollWork(); } });
+['pointerdown', 'pointerup', 'touchend', 'keydown'].forEach(t => document.addEventListener(t, unlock, true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+addEventListener('storage', e => { if (e.key === null || ['d20s', 'd20h', 'd20c'].includes(e.key)) { load(); render(); } });
+
+load(); save(); render(); setInterval(tick, 250);
+</script>
+</body>
+</html>
