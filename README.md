@@ -2,7 +2,7 @@
 
 **Randomized focus for people who hate timers.** Write the one thing you're working on, roll a die, focus that many minutes. Log what you got done, roll your break.
 
-**▶ Live:** https://mehmetemreak.github.io/d20-pomodoro/
+**▶ Live:** https://mehmetemreak.github.io/d20-pomodoro/ · also on Claude: https://claude.ai/artifact/CCaHn4Jj6sBRyxLrRZyA3Z
 
 ![d20 pomodoro: start, roll, focus](screenshot.png)
 
@@ -15,11 +15,13 @@
 - **pomodoro** (default): separate focus and break dice, each with a base you choose. Default `10+d20` focus / `2+d6` break (≈3.7:1).
 - **pure random**: one die for both.
 
-Dice: d4, d6, d8, d10, d12, d20, 2d6, 2d10, 2d12.
+Pick a die from d4, d6, d8, d10, d12 or d20; toggle **×2** to roll two of it (2d8, 2d12…).
 
 ## Details
 - A ring around the die shows the time left; everything else dims while you focus.
+- Five themes: dark, light, tavern, forest, dusk.
 - Keyboard: `Enter` rolls, `Space` starts, `R` rerolls, `Esc` closes settings.
+- Two-click confirm for abort and clear, no pop-ups.
 - Chime when time's up, plus optional desktop notifications (asked only when you turn them on).
 - `+5 min` to keep going, `skip break`; both are marked in the log.
 - Session log with markdown export. Everything stays in your browser (localStorage). No account, no server, no tracking.
