@@ -19,7 +19,13 @@
 :root{--bg:#14151a;--fg:#e8e6e1;--dim:#9a9dab;--ac:#e0a84a;--card:#1d1f27;--line:#3a3e4d;--danger:#ef8f6f}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
-main{width:100%;max-width:440px;text-align:center}
+main{width:100%;max-width:440px;text-align:center;display:flex;flex-direction:column}
+#cfgToggle{align-self:center}
+body.idle #cfgToggle,body.idle #cfg{order:1}
+body.idle #cfgToggle{margin-top:16px}
+body.idle svg .in{opacity:.15}
+body.intro #cfgToggle{opacity:.5}
+@media(min-width:900px){body.focus svg{width:280px;height:280px}body.focus #timer{font-size:88px}body.focus #cur{font-size:18px}}
 h1{font-size:14px;letter-spacing:.2em;text-transform:lowercase;color:var(--dim);margin:0 0 4px;font-weight:500}
 #tag{color:var(--dim);font-size:13px;margin:0 0 14px;opacity:.8}
 #intro{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 36px 10px 12px;margin:0 0 12px;text-align:left;font-size:14px}
@@ -27,7 +33,7 @@ h1{font-size:14px;letter-spacing:.2em;text-transform:lowercase;color:var(--dim);
 #intro li{margin:2px 0}
 #introX{position:absolute;top:2px;right:2px;margin:0;padding:0;width:36px;min-height:36px;background:transparent;color:var(--dim);font-size:20px;line-height:1}
 #introX:hover{color:var(--fg)}
-#keys{color:#6f7282;font-size:12px;margin-top:6px}
+#keys{color:var(--dim);font-size:12px;margin-top:6px}
 #keys kbd{font:inherit;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--dim)}
 h1,#tag,#hist,#cfgToggle{transition:opacity .4s}
 body.focus h1,body.focus #tag,body.focus #hist{opacity:.12}
@@ -372,6 +378,8 @@ function render() {
   $('timer').classList.toggle('hide', !isTimed(p));
   $('ringG').classList.toggle('hide', !isTimed(p));
   document.body.classList.toggle('focus', p === 'work');
+  document.body.classList.toggle('idle', p === 'idle');
+  document.body.classList.toggle('intro', !introOff && p === 'idle');
   $('intro').classList.toggle('hide', introOff || p !== 'idle');
 
   if (!rolling) {
@@ -390,7 +398,7 @@ function render() {
     m.textContent = (S.alarm ? 'break over. ' : '') + 'write the one thing, then roll.';
     if (document.activeElement !== $('task')) $('task').value = S.task;
     if (FINE && shown !== 'idle' && !rolling) $('task').focus({ preventScroll: true });
-    B.append(btn(`roll ${fmt(cfgSpec().wb, cfgSpec().wd)} for focus`, rollWork, false, rolling || !S.task.trim()));
+    B.append(btn(S.task.trim() ? `roll ${fmt(cfgSpec().wb, cfgSpec().wd)} for focus` : 'write a task first', rollWork, !S.task.trim(), rolling || !S.task.trim()));
   }
   if (p === 'rollW') {
     m.textContent = `${S.w} min focus.`;
