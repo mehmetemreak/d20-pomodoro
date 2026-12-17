@@ -2,7 +2,8 @@
 
 **Randomized focus for people who hate timers.** Write the one thing you're working on, roll a die, focus that many minutes. Log what you got done, roll your break.
 
-**▶ Live:** https://mehmetemreak.github.io/d20-pomodoro/ · also on Claude: https://claude.ai/artifact/CCaHn4Jj6sBRyxLrRZyA3Z
+**▶ Live:** https://mehmetemreak.github.io/d20-pomodoro/ ·
+  also on Claude: https://claude.ai/artifact/CCaHn4Jj6sBRyxLrRZyA3Z
 
 ![d20 pomodoro: start, roll, focus](screenshot.png)
 
