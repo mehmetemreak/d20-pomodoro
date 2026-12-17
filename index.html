@@ -54,6 +54,15 @@ body.focus #hist:hover,body.focus #hist:focus-within{opacity:1}
 select,input[type=number]{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px;font:inherit}
 input[type=number]{width:72px;text-align:center}
 .hint{color:var(--dim);font-size:13px;margin-top:4px}
+.pick{display:flex;gap:1px;flex-basis:100%;flex-wrap:wrap;justify-content:center}
+.pick button{margin:0;padding:2px 0 0;width:44px;min-height:50px;background:transparent;border:1px solid transparent;border-radius:8px;color:var(--dim);font-size:11px;font-weight:500;display:flex;flex-direction:column;align-items:center;gap:0}
+.pick button svg{width:26px;height:26px}
+.pick button svg polygon{fill:none;stroke-width:6}
+.pick button[aria-checked="true"]{border-color:var(--line);background:var(--bg);color:var(--fg)}
+.pick button[aria-checked="false"] svg{opacity:.5}
+.pick .x2{font-size:15px;font-weight:700;border:1px dashed var(--line)}
+.pick .x2[aria-pressed="true"]{background:var(--ac);color:#1a1405;border:1px solid var(--ac)}
+.line .lbl{align-self:center}
 svg{width:172px;height:172px}
 #die3d{--dc:var(--ac)}
 svg polygon{fill:var(--card);stroke:var(--dc);stroke-width:2.5;stroke-linejoin:round;transition:stroke .3s}
@@ -106,11 +115,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       <button type="button" id="mPomo" aria-pressed="false">pomodoro</button>
     </div>
     <div id="cfgRand" class="line">
-      <span class="lbl">dice</span><select id="die" aria-label="Die for work and break"></select>
+      <span class="lbl">dice</span><div class="pick" id="die" role="radiogroup" aria-label="Die for focus and break"></div>
     </div>
     <div id="cfgPomo">
-      <div class="line"><span class="lbl">work</span><input id="wBase" type="number" min="0" max="60" inputmode="numeric" aria-label="Work base minutes"> + <select id="wDie" aria-label="Work die"></select></div>
-      <div class="line"><span class="lbl">break</span><input id="bBase" type="number" min="0" max="60" inputmode="numeric" aria-label="Break base minutes"> + <select id="bDie" aria-label="Break die"></select></div>
+      <div class="line"><span class="lbl">focus</span><input id="wBase" type="number" min="0" max="60" inputmode="numeric" aria-label="Work base minutes"> + <div class="pick" id="wDie" role="radiogroup" aria-label="Focus die"></div></div>
+      <div class="line"><span class="lbl">break</span><input id="bBase" type="number" min="0" max="60" inputmode="numeric" aria-label="Break base minutes"> + <div class="pick" id="bDie" role="radiogroup" aria-label="Break die"></div></div>
     </div>
     <div id="range" class="hint"></div>
     <div class="line"><button type="button" id="notifyBtn" class="sec"></button></div>
@@ -151,7 +160,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <script>
 const $ = id => document.getElementById(id);
 const PHASES = ['idle', 'rollW', 'work', 'logging', 'rollB', 'break'];
-const DICE = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', '2d6', '2d10', '2d12'];
+const SIDES = [4, 6, 8, 10, 12, 20];
+const DICE = { includes: d => /^2?d(4|6|8|10|12|20)$/.test(d) }; // d4..d20, ×2 ile 2dX
 const isTimed = p => p === 'work' || p === 'break';
 const fresh = () => ({ phase: 'idle', task: '', left: 3, used: 0, w: 0, b: 0, plus: 0, end: 0, dur: 0, out: '', alarm: false, spec: null });
 const defCfg = () => ({ mode: 'pomo', die: 'd20', wBase: 10, wDie: 'd20', bBase: 2, bDie: 'd6', notify: false });
@@ -165,7 +175,7 @@ const Storage = {
   }
 };
 
-let cfgOpen = false, drawn = '';
+let cfgOpen = false, drawn = '', fitW = 46, fitFs = 27;
 const FINE = window.matchMedia && matchMedia('(pointer: fine)').matches; // masaüstü: klavye odaklı davran
 const RING_C = 2 * Math.PI * 57;
 const IFRAME = (() => { try { return window.self !== window.top; } catch { return true; } })(); // claude.ai artifact gibi gömülü çerçeve
@@ -217,12 +227,12 @@ const pad = n => String(n).padStart(2, '0');
 
 /* --- zar görselleri: her zar tipinin kendi silueti ve rengi; 2dX = iki üst üste zar --- */
 const SHAPE = {
-  4:  { p: '50,8 94,88 6,88', i: '', y: 74, fs: 24 },
-  6:  { p: '12,12 88,12 88,88 12,88', i: '<polygon class="in" points="22,22 78,22 78,78 22,78"/>', y: 60, fs: 30 },
-  8:  { p: '50,4 94,50 50,96 6,50', i: '<polyline class="in" points="6,50 94,50"/>', y: 44, fs: 24 },
-  10: { p: '50,4 92,44 50,96 8,44', i: '<polyline class="in" points="8,44 50,62 92,44"/><polyline class="in" points="50,62 50,96"/>', y: 46, fs: 24 },
-  12: { p: '50,5 93,36 76,88 24,88 7,36', i: '<polygon class="in" points="50,24 74,41 65,70 35,70 26,41"/>', y: 58, fs: 24 },
-  20: { p: '50,4 92,27 92,73 50,96 8,73 8,27', i: '<polygon class="in" points="50,20 80,70 20,70"/>', y: 58, fs: 27 }
+  4:  { p: '50,8 94,88 6,88', i: '', y: 74, fs: 24, w: 44 },
+  6:  { p: '12,12 88,12 88,88 12,88', i: '<polygon class="in" points="22,22 78,22 78,78 22,78"/>', y: 60, fs: 30, w: 54 },
+  8:  { p: '50,4 94,50 50,96 6,50', i: '<polyline class="in" points="6,50 94,50"/>', y: 44, fs: 24, w: 40 },
+  10: { p: '50,4 92,44 50,96 8,44', i: '<polyline class="in" points="8,44 50,62 92,44"/><polyline class="in" points="50,62 50,96"/>', y: 46, fs: 24, w: 42 },
+  12: { p: '50,5 93,36 76,88 24,88 7,36', i: '<polygon class="in" points="50,24 74,41 65,70 35,70 26,41"/>', y: 58, fs: 24, w: 44 },
+  20: { p: '50,4 92,27 92,73 50,96 8,73 8,27', i: '<polygon class="in" points="50,20 80,70 20,70"/>', y: 58, fs: 27, w: 46 }
 };
 const DCOLOR = { 4: '#7cc79a', 6: '#7aa7e8', 8: '#c792ea', 10: '#e98a7a', 12: '#5cc8d6', 20: '#e0a84a' };
 function drawDie(d) {
@@ -237,7 +247,14 @@ function drawDie(d) {
   Bk.setAttribute('transform', two ? 'translate(38 6) scale(.56)' : '');
   T.setAttribute('x', two ? 2 + 0.78 * 50 : 50);
   T.setAttribute('y', two ? 20 + 0.78 * sh.y : sh.y);
-  T.style.fontSize = (two ? sh.fs * 0.85 : sh.fs) + 'px';
+  fitFs = two ? sh.fs * 0.85 : sh.fs;
+  fitW = (two ? 0.78 : 1) * sh.w;
+  setNum(T.textContent);
+}
+// sayıyı şeklin içine sığdır: karakter sayısına göre yazı boyutunu küçült
+function setNum(v) {
+  const T = $('num'); v = String(v); T.textContent = v;
+  T.style.fontSize = Math.min(fitFs, fitW / (v.length * 0.6)) + 'px';
 }
 function dieFor() {
   const p = S.phase;
@@ -282,7 +299,7 @@ function throwDie(gen, done) {
   if (rolling) return;
   const ph = S.phase; rolling = true; render();
   const d = $('die3d'); d.classList.remove('spin'); void d.offsetWidth; d.classList.add('spin');
-  const iv = setInterval(() => { $('num').textContent = gen(); }, 70);
+  const iv = setInterval(() => { setNum(gen()); }, 70);
   setTimeout(() => { clearInterval(iv); rolling = false; if (S.phase === ph) { done(gen()); save(); } render(); }, 1000);
 }
 const genW = sp => () => sp.wb + rollDie(sp.wd);
@@ -340,9 +357,28 @@ function setCfg(patch) {
 }
 function fillSelects() {
   for (const id of ['die', 'wDie', 'bDie']) {
-    const sel = $(id);
-    DICE.forEach(d => { const o = document.createElement('option'); o.value = o.textContent = d; sel.append(o); });
+    const g = $(id);
+    g.innerHTML = SIDES.map(n => `<button type="button" role="radio" data-s="${n}" aria-label="d${n}" style="--dc:${DCOLOR[n]}"><svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="${SHAPE[n].p}" stroke="${DCOLOR[n]}"/></svg>d${n}</button>`).join('')
+      + '<button type="button" class="x2" aria-pressed="false" aria-label="two dice" title="roll two of this die">×2</button>';
+    g.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const { n, s } = parseDie(C[id]);
+      setCfg({ [id]: b.classList.contains('x2') ? (n > 1 ? '' : '2') + 'd' + s : (n > 1 ? '2' : '') + 'd' + b.dataset.s });
+      $(id).querySelector(b.classList.contains('x2') ? '.x2' : `[data-s="${b.dataset.s}"]`).focus();
+    });
+    g.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const { n, s } = parseDie(C[id]), i = SIDES.indexOf(s), j = (i + (e.key === 'ArrowRight' ? 1 : SIDES.length - 1)) % SIDES.length;
+      setCfg({ [id]: (n > 1 ? '2' : '') + 'd' + SIDES[j] });
+      $(id).querySelector(`[data-s="${SIDES[j]}"]`).focus();
+    });
   }
+}
+function paintPick(id) {
+  const { n, s } = parseDie(C[id]);
+  for (const b of $(id).querySelectorAll('[role=radio]')) { const on = +b.dataset.s === s; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
+  $(id).querySelector('.x2').setAttribute('aria-pressed', n > 1);
 }
 function renderCfg() {
   const idle = S.phase === 'idle', r = C.mode === 'random';
@@ -352,7 +388,7 @@ function renderCfg() {
   tg.setAttribute('aria-expanded', cfgOpen);
   $('mRand').setAttribute('aria-pressed', r); $('mPomo').setAttribute('aria-pressed', !r);
   $('cfgRand').classList.toggle('hide', !r); $('cfgPomo').classList.toggle('hide', r);
-  for (const id of ['die', 'wDie', 'bDie']) $(id).value = C[id];
+  for (const id of ['die', 'wDie', 'bDie']) paintPick(id);
   for (const id of ['wBase', 'bBase']) if (document.activeElement !== $(id)) $(id).value = C[id];
   for (const el of $('cfg').querySelectorAll('button,select,input')) el.disabled = rolling;
   const nb = $('notifyBtn'), perm = hasN ? Notification.permission : 'unsupported';
@@ -384,7 +420,7 @@ function render() {
 
   if (!rolling) {
     const n = (p === 'rollW' || p === 'work' || p === 'logging') ? S.w + S.plus : (p === 'rollB' || p === 'break') ? S.b : 0;
-    $('num').textContent = n || 'd' + parseDie(dieFor()).s;
+    setNum(n || 'd' + parseDie(dieFor()).s);
   }
 
   const rerollBtn = (key, gen) => {
@@ -519,7 +555,6 @@ fillSelects();
 $('cfgToggle').addEventListener('click', () => { cfgOpen = !cfgOpen; render(); });
 $('mRand').addEventListener('click', () => setCfg({ mode: 'random' }));
 $('mPomo').addEventListener('click', () => setCfg({ mode: 'pomo' }));
-for (const id of ['die', 'wDie', 'bDie']) $(id).addEventListener('change', e => setCfg({ [id]: e.target.value }));
 for (const id of ['wBase', 'bBase']) {
   $(id).addEventListener('input', e => { const v = clampBase(e.target.value); if (v !== null && e.target.value !== '') setCfg({ [id]: v }); });
   $(id).addEventListener('change', e => { e.target.value = C[id]; });
