@@ -83,6 +83,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #out,#task{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;margin:6px 0 4px}
 #out::placeholder,#task::placeholder{color:#8a8d9b}
 .hide{display:none!important}
+body[data-vibe=light]{--bg:#f4f1ea;--fg:#1f1d1a;--dim:#5d5a63;--ac:#c27a12;--card:#fffdf8;--line:#d9d3c7;color-scheme:light}
+body[data-vibe=tavern]{--bg:#1a120c;--fg:#f1e3c8;--dim:#b39c7c;--ac:#d9a441;--card:#26190f;--line:#4a3524}
+body[data-vibe=forest]{--bg:#0f1712;--fg:#e3eadf;--dim:#93a596;--ac:#8fc97a;--card:#16211a;--line:#2c3b30}
+body[data-vibe=dusk]{--bg:#17131f;--fg:#ece6f5;--dim:#a59bb6;--ac:#f08a6c;--card:#211b2c;--line:#3a3149}
+body[data-vibe=light] #out::placeholder,body[data-vibe=light] #task::placeholder{color:#8a867d}
+footer{width:100%;max-width:440px;margin:28px 0 8px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--dim)}
+footer a{color:var(--dim);text-decoration:none;padding:10px 4px}
+footer a:hover{color:var(--fg)}
+.themes{display:flex;gap:2px}
+.themes button{margin:0;padding:0;width:36px;min-height:36px;background:transparent;border-radius:50%;display:grid;place-items:center}
+.themes button i{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);display:block}
+.themes button[aria-checked=true] i{border-color:var(--fg)}
+body.focus footer{opacity:.12}
 #cur{font-size:15px;margin:-4px 0 8px;overflow-wrap:anywhere}
 #hist{margin-top:32px;text-align:left;width:100%;max-width:440px}
 .hist-head{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px}
@@ -156,6 +169,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   </div>
   <div id="rows"></div>
 </section>
+<footer>
+  <div class="themes" id="themes" role="radiogroup" aria-label="Theme"></div>
+  <a href="https://github.com/mehmetemreak/d20-pomodoro" target="_blank" rel="noopener">github ↗</a>
+</footer>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -582,6 +599,19 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) tick
 addEventListener('storage', e => { if (e.key === null || ['d20s', 'd20h', 'd20c'].includes(e.key)) { load(); render(); } });
 
 if (IFRAME) $('exportBtn').textContent = 'copy .md';
+/* --- tema: koyu, açık ve üç ruh hali; sadece bu tarayıcıda hatırlanır --- */
+{
+  const TH = [['dark', '#14151a', '#e0a84a'], ['light', '#f4f1ea', '#c27a12'], ['tavern', '#26190f', '#d9a441'], ['forest', '#16211a', '#8fc97a'], ['dusk', '#211b2c', '#f08a6c']];
+  let cur = 'dark'; try { cur = localStorage.getItem('d20t') || 'dark'; } catch {}
+  const apply = v => {
+    cur = TH.some(t => t[0] === v) ? v : 'dark';
+    if (cur === 'dark') delete document.body.dataset.vibe; else document.body.dataset.vibe = cur;
+    for (const b of $('themes').children) { const on = b.dataset.v === cur; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
+  };
+  $('themes').innerHTML = TH.map(([v, bg, ac]) => `<button type="button" role="radio" data-v="${v}" aria-label="${v} theme" title="${v}"><i style="background:linear-gradient(135deg,${bg} 50%,${ac} 50%)"></i></button>`).join('');
+  $('themes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; apply(b.dataset.v); try { localStorage.setItem('d20t', cur); } catch {} });
+  apply(cur);
+}
 load(); save(); render(); setInterval(tick, 250);
 </script>
 </body>
